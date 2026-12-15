@@ -31,6 +31,7 @@ a{color:#6b4fd0}
 .pills{display:flex;gap:8px;flex-wrap:wrap}
 .pill{font:600 13px var(--font);padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.75);color:var(--mute);box-shadow:0 2px 0 rgba(0,0,0,.06)}
 .pill b{color:var(--ink)}.pill.on{color:#2f8a42}
+.snd{border:0;cursor:pointer;font:600 13px var(--font)}
 .brandmini{font:700 15px var(--font);color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.12);letter-spacing:.04em}
 .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:26px;align-items:center;padding:8px 0 4px}
 .logo{display:block;width:min(520px,100%);height:auto;margin:0 0 6px -6px}
@@ -153,7 +154,7 @@ footer a{font-weight:600}
   <svg class="cloud" style="right:6%;top:30px;animation-duration:12s;animation-direction:alternate-reverse" width="190" height="86" viewBox="0 0 150 70" aria-hidden="true"><path d="M25 62a22 22 0 0 1 3-43 30 30 0 0 1 55-6 24 24 0 0 1 40 14 20 20 0 0 1 2 35z" fill="#fffaf0"/></svg>
   <svg class="cloud" style="left:44%;top:150px;animation-duration:10s;animation-direction:alternate" width="90" height="42" viewBox="0 0 150 70" aria-hidden="true"><path d="M25 62a22 22 0 0 1 3-43 30 30 0 0 1 55-6 24 24 0 0 1 40 14 20 20 0 0 1 2 35z" fill="#fffaf0" opacity=".85"/></svg>
   <div class="inner">
-    <div class="top"><span class="brandmini">PERP RACE</span><div class="pills"><span class="pill" id="pLive">connecting...</span><span class="pill" id="pReal">real tx: off</span></div></div>
+    <div class="top"><span class="brandmini">PERP RACE</span><div class="pills"><span class="pill" id="pLive">connecting...</span><span class="pill" id="pReal">real tx: off</span><button class="pill snd" id="snd" type="button">sound on</button></div></div>
     <div class="hero">
       <div>
         <svg class="logo" viewBox="0 0 520 150" role="img" aria-label="Perp Race">
@@ -174,7 +175,7 @@ footer a{font-weight:600}
         <span class="lbl">Choose a market</span>
         <div class="chips" id="chips"></div>
         <div class="pxrow">
-          <div><span class="lbl" id="pxl">BTC-PERP mark on DreamDEX</span><span id="px">...</span></div>
+          <div><span class="lbl" id="pxl">BTC-PERP mark on SomniaX</span><span id="px">...</span></div>
           </div>
         <div class="btns">
           <button id="long" class="fire long">Long</button>
@@ -221,7 +222,7 @@ footer a{font-weight:600}
 
   <details class="panel">
     <summary>How each venue is measured</summary>
-    <p>Every venue gets the same treatment wherever it allows it: a real order on the market you picked, sized near the venue's minimum and priced a little away from the market so that it cannot trade. Every venue, DreamDEX included, runs on mainnet. Elsewhere the order is immediate-or-cancel, the same path a market order takes.</p>
+    <p>Every venue gets the same treatment wherever it allows it: a real order on the market you picked, sized near the venue's minimum and priced a little away from the market so that it cannot trade. Every venue, SomniaX included, runs on mainnet. Elsewhere the order is immediate-or-cancel, the same path a market order takes.</p>
     <div class="tw"><table class="m">
       <thead><tr><th>Venue</th><th>What we send</th><th>When the clock stops</th><th>Proof you can check</th></tr></thead>
       <tbody id="method"></tbody>
@@ -247,24 +248,49 @@ const HL_DOC_MS = 200; // hyperliquid.gitbook.io/hyperliquid-docs/hypercore/over
 const LIGHTER_DOC_MS = 300; // docs.lighter.xyz/trading/trading-fees: taker latency, standard account
 let server = null; // set when this page is served with its /api (real orders, measured from the server)
 const ASSET = location.pathname.includes('/public/') ? '' : '/';
+// Race sounds, made in the browser with Web Audio (no audio files): a bugle call at the start, hooves while
+// the horses run, a bell for the winner and a crowd when the result comes up. Off switch in the header.
+const sfx = (() => {
+  let on = true, ctx = null, noiseBuf = null, nextHoof = 0, beat = 0;
+  try { on = localStorage.getItem('perp-race-sound') !== 'off'; } catch {}
+  const ac = () => { if (!on) return null; try { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume(); } catch { return null; } return ctx; };
+  const noise = a => { if (noiseBuf) return noiseBuf; const b = a.createBuffer(1, a.sampleRate, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return (noiseBuf = b); };
+  const tone = (a, f, t0, d, type, vol) => { const o = a.createOscillator(), g = a.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d); o.connect(g).connect(a.destination); o.start(t0); o.stop(t0 + d + 0.05); };
+  const burst = (a, t0, d, vol, freq, q, type = 'bandpass') => { const sN = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); sN.buffer = noise(a); f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(vol, t0 + Math.min(0.01, d / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d); sN.connect(f).connect(g).connect(a.destination); sN.start(t0, Math.random() * 0.5, d + 0.05); };
+  const btn = () => { const b = document.getElementById('snd'); if (b) b.textContent = on ? 'sound on' : 'sound off'; };
+  return {
+    setup() { btn(); const b = document.getElementById('snd'); if (b) b.onclick = () => { on = !on; try { localStorage.setItem('perp-race-sound', on ? 'on' : 'off'); } catch {} btn(); if (on) ac(); }; },
+    fanfare() { const a = ac(); if (!a) return; const t = a.currentTime + 0.03; nextHoof = 0; beat = 0;
+      for (const [f, o, d] of [[392, 0, 0.11], [523, 0.12, 0.11], [659, 0.24, 0.11], [784, 0.36, 0.3], [659, 0.68, 0.11], [784, 0.8, 0.5]]) { tone(a, f, t + o, d, 'square', 0.035); tone(a, f * 2, t + o, d * 0.8, 'triangle', 0.02); } },
+    gallop(running) { const a = ac(); if (!a) return; const now0 = a.currentTime; if (nextHoof < now0) nextHoof = now0 + 0.02;
+      const vol = Math.min(0.5, 0.12 + 0.06 * running);
+      while (nextHoof < now0 + 0.12) { burst(a, nextHoof, 0.06, vol * (beat % 3 === 2 ? 1 : 0.7), 520 + Math.random() * 260, 2.5); nextHoof += [0.075, 0.075, 0.17][beat % 3]; beat++; } },
+    unlock() { ac(); }, // called inside the Long/Short click, so browsers allow the sound that follows
+    state() { return ctx ? ctx.state : 'none'; },
+    bell() { const a = ac(); if (!a) return; const t = a.currentTime + 0.01; tone(a, 1318.5, t, 1.4, 'sine', 0.16); tone(a, 2637, t, 0.9, 'sine', 0.05); tone(a, 1975.5, t + 0.01, 1.1, 'sine', 0.04); },
+    cheer() { const a = ac(); if (!a) return; const t = a.currentTime + 0.02; burst(a, t, 2.2, 0.22, 1100, 0.6); burst(a, t + 0.15, 1.8, 0.12, 2400, 0.8); for (let i = 0; i < 6; i++) burst(a, t + 0.1 + Math.random() * 1.2, 0.05, 0.08, 1800 + Math.random() * 1500, 4); },
+  };
+})();
 
-const STOCKS = { // crypto perps listed on DreamDEX mainnet and on every other venue (see lib/markets.js)
-  BTC: { pool: '0x143ebd385cc90bd178086a8f432c9084f889ef30', hl: 'BTC', arcus: 'BTC-USD', aster: 'btcusdt', lighter: 1, risex: 1, perpl: [1, 1] },
-  ETH: { pool: '0x440992f9910d635201209deb679f8f0c57a6a758', hl: 'ETH', arcus: 'ETH-USD', aster: 'ethusdt', lighter: 0, risex: 2, perpl: [20, 2] },
-  SOL: { pool: '0x8508a90867806d2118277372d704b97efde055b3', hl: 'SOL', arcus: 'SOL-USD', aster: 'solusdt', lighter: 2, risex: 4, perpl: [31, 3] },
-  HYPE: { pool: '0x81151ad4cdf422fd660a04accb6693c0486e6ccf', hl: 'HYPE', arcus: 'HYPE-USD', aster: 'hypeusdt', lighter: 24, risex: 5, perpl: [40, 4] },
-  XRP: { pool: '0x4ac6ac5824cf9de6dfa67d37b431c5d8016360a7', hl: 'XRP', arcus: 'XRP-USD', aster: 'xrpusdt', lighter: 7, risex: 6, perpl: null },
-  DOGE: { pool: '0x6441273abb267b06e88a62b06e3b2995aade65ee', hl: 'DOGE', arcus: 'DOGE-USD', aster: 'dogeusdt', lighter: 3, risex: 14, perpl: null },
-  BNB: { pool: '0x86818cc4e82013eab08c9dac6573ddf27a8cab6b', hl: 'BNB', arcus: 'BNB-USD', aster: 'bnbusdt', lighter: 25, risex: 3, perpl: null },
-  ZEC: { pool: '0xfc0f39f888d6d4f56848786cb494ca8c74213b94', hl: 'ZEC', arcus: 'ZEC-USD', aster: 'zecusdt', lighter: 90, risex: 8, perpl: [50, 2] },
+const STOCKS = { // crypto perps listed on SomniaX (formerly DreamDEX) mainnet and on every other venue (see lib/markets.js)
+  BTC: { pool: '0x143ebd385cc90bd178086a8f432c9084f889ef30', hl: 'BTC', arcus: 'BTC-USD', aster: 'btcusdt', lighter: 1, risex: 1, perpl: [1, 1], atlas: 1 },
+  ETH: { pool: '0x440992f9910d635201209deb679f8f0c57a6a758', hl: 'ETH', arcus: 'ETH-USD', aster: 'ethusdt', lighter: 0, risex: 2, perpl: [20, 2], atlas: 2 },
+  SOL: { pool: '0x8508a90867806d2118277372d704b97efde055b3', hl: 'SOL', arcus: 'SOL-USD', aster: 'solusdt', lighter: 2, risex: 4, perpl: [31, 3], atlas: 3 },
+  HYPE: { pool: '0x81151ad4cdf422fd660a04accb6693c0486e6ccf', hl: 'HYPE', arcus: 'HYPE-USD', aster: 'hypeusdt', lighter: 24, risex: 5, perpl: [40, 4], atlas: 5 },
+  XRP: { pool: '0x4ac6ac5824cf9de6dfa67d37b431c5d8016360a7', hl: 'XRP', arcus: 'XRP-USD', aster: 'xrpusdt', lighter: 7, risex: 6, perpl: null, atlas: 4 },
+  DOGE: { pool: '0x6441273abb267b06e88a62b06e3b2995aade65ee', hl: 'DOGE', arcus: 'DOGE-USD', aster: 'dogeusdt', lighter: 3, risex: 14, perpl: null, atlas: null },
+  BNB: { pool: '0x86818cc4e82013eab08c9dac6573ddf27a8cab6b', hl: 'BNB', arcus: 'BNB-USD', aster: 'bnbusdt', lighter: 25, risex: 3, perpl: null, atlas: null },
+  ZEC: { pool: '0xfc0f39f888d6d4f56848786cb494ca8c74213b94', hl: 'ZEC', arcus: 'ZEC-USD', aster: 'zecusdt', lighter: 90, risex: 8, perpl: [50, 2], atlas: 6 },
 };
 let stock = 'BTC';
 
 // color = the venue, coat and mane = its pony; m = [what we send, when the clock stops, proof]
 const VENUES = [
-  { id: 'dreamdex', name: 'DreamDEX', short: 'DreamDEX', badge: 'D', sub: 'Somnia Tokyo mainnet', color: '#8e5cf0', coat: '#d98a4e', mane: '#6b3a1f', kind: 'chain', make: somnia,
+  { id: 'dreamdex', name: 'SomniaX', short: 'SomniaX', badge: 'X', logo: 'somniax.png', sub: 'Somnia Tokyo mainnet', color: '#8e5cf0', coat: '#d98a4e', mane: '#6b3a1f', kind: 'chain', make: somnia,
     ws: 'wss://api.tokyo.infra.mainnet.somnia.network/ws', sendWs: 'wss://send.tokyo.infra.mainnet.somnia.network/ws',
     m: ['A real limit order on Somnia Tokyo mainnet. It rests on the book and is cancelled right after', "The receipt of the order's transaction comes back", 'The transaction, on the Somnia explorer'] },
+  { id: 'atlas', name: 'ATLAS', short: 'ATLAS', badge: 'Z', sub: 'LayerZero mainnet', color: '#3a3a3a', coat: '#a7a3a0', mane: '#3b3735', kind: 'api', make: atlas, logo: 'atlas.svg',
+    m: ['A real order on LayerZero ATLAS mainnet, signed by an instruction key. Not every market is listed', "ATLAS answers the order with its final state (immediate-or-cancel)", 'The transaction, on the ATLAS explorer'] },
   { id: 'hyperliquid', name: 'Hyperliquid', short: 'Hyperliq.', badge: 'H', sub: 'mainnet', color: '#22b08f', coat: '#c47a45', mane: '#5a3220', kind: 'chain', make: hyperliquid,
     pingWs: 'wss://api.hyperliquid.xyz/ws', blockWs: 'wss://rpc.hyperliquid.xyz/ws',
     m: ['A real order on mainnet, signed by an API wallet', 'Hyperliquid replies that the order was processed', 'The transaction, on the Hyperliquid explorer'] },
@@ -279,6 +305,14 @@ const VENUES = [
   { id: 'perpl', name: 'Perpl', short: 'Perpl', badge: 'P', sub: 'Monad mainnet', color: '#6e54ff', coat: '#c98b5a', mane: '#5b3a22', kind: 'api', make: perpl, ws: 'wss://app.perpl.xyz/ws/v1/market-data',
     m: ['A real order on Monad mainnet, sent over the trading socket with an API key. Not every market is listed', 'Perpl reports the order finished (canceled or expired) on the order stream', 'The transaction, on Monadscan'] },
 ];
+// ?vs=perpl (or another venue id): a head to head between SomniaX and that one venue.
+// Only markets that venue lists are offered, and the server runs only those two venues.
+const logoFile = v => v.logo || v.id + (v.id === 'perpl' ? '.svg' : '.png');
+const VS = (() => { const q = new URLSearchParams(location.search).get('vs'); return q && q !== 'dreamdex' && VENUES.some(v => v.id === q) ? q : null; })();
+if (VS) {
+  for (let i = VENUES.length - 1; i >= 0; i--) if (VENUES[i].id !== 'dreamdex' && VENUES[i].id !== VS) VENUES.splice(i, 1);
+  for (const k of Object.keys(STOCKS)) if (STOCKS[k][VS] === null) delete STOCKS[k];
+}
 
 /* ---------- helpers ---------- */
 class Series {
@@ -440,6 +474,10 @@ function risex(v) {
   function sub() { const id = STOCKS[stock].risex; if (cur === id) return; if (id == null) { cur = id; return; } if (s.send({ method: 'subscribe', params: { channel: 'oracle', market_ids: [id] } })) cur = id; }
   v.ping = P.ping; v.setStock = sub;
 }
+function atlas(v) {
+  // ATLAS is measured by the race server, like Perpl: without our server (plain local page) the lane is left out.
+  v.serverOnly = true; v.ping = async () => { throw new Error('measured by the server only'); };
+}
 function perpl(v) {
   // Perpl refuses connections from other web origins, so the browser has no feed or ping for it: the race
   // server measures it. Without our server (plain local page) the lane is left out.
@@ -451,11 +489,11 @@ const listed = v => !(v.id in STOCKS[stock]) || STOCKS[stock][v.id] != null;
 const tote = $('#tote'), tbody = $('#tbody'), chips = $('#chips'), callEl = $('#call');
 VENUES.forEach((v, i) => {
   base(v); v.make(v); v.no = i + 1; v.ph = i * 1.3;
-  const d = document.createElement('div'); d.innerHTML = `<img class="lg" src="${ASSET}logos/${v.id}${v.id === 'perpl' ? '.svg' : '.png'}" alt="" style="--c:${v.color}"><span>${v.name}</span><b class="num">·</b>`; tote.appendChild(d); v.lg = d.querySelector('b');
+  const d = document.createElement('div'); d.innerHTML = `<img class="lg" src="${ASSET}logos/${logoFile(v)}" alt="" style="--c:${v.color}"><span>${v.name}</span><b class="num">·</b>`; tote.appendChild(d); v.lg = d.querySelector('b');
   const mr = document.createElement('tr'); mr.innerHTML = `<td>${v.name}</td>` + v.m.map(c => `<td>${c}</td>`).join(''); $('#method').appendChild(mr);
-  const tr = document.createElement('tr'); tr.innerHTML = `<td><img class="lg" src="${ASSET}logos/${v.id}${v.id === 'perpl' ? '.svg' : '.png'}" alt="" style="--c:${v.color}">${v.name}</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="basis"></td>`; tbody.appendChild(tr); v.row = tr.children;
+  const tr = document.createElement('tr'); tr.innerHTML = `<td><img class="lg" src="${ASSET}logos/${logoFile(v)}" alt="" style="--c:${v.color}">${v.name}</td><td class="num"></td><td class="num"></td><td class="num"></td><td class="basis"></td>`; tbody.appendChild(tr); v.row = tr.children;
 });
-loadLogos();
+loadLogos(); sfx.setup();
 const V = Object.fromEntries(VENUES.map(v => [v.id, v])), dream = V.dreamdex, hl = V.hyperliquid;
 for (const s of Object.keys(STOCKS)) { const b = document.createElement('button'); b.className = 'chip' + (s === stock ? ' on' : ''); b.textContent = s; b.onclick = () => setStock(s); chips.appendChild(b); }
 function setStock(s) {
@@ -463,9 +501,12 @@ function setStock(s) {
   for (const b of chips.children) b.classList.toggle('on', b.textContent === s);
   for (const v of VENUES) { v.px.clear(); v.setStock && v.setStock(); }
   replay = null;
-  $('#pxl').textContent = s + '-PERP mark on DreamDEX'; $('#stitle').textContent = s + '-PERP race'; $('#toteT').textContent = s + '-PERP'; $('#px').textContent = '...';
+  $('#pxl').textContent = s + '-PERP mark on ' + dream.name; $('#stitle').textContent = s + '-PERP race'; $('#toteT').textContent = s + '-PERP'; $('#px').textContent = '...';
 }
 $('#src').href = REPO_URL;
+if (VS) {
+  const t = 'SomniaX vs ' + V[VS].name; document.title = 'Perp Race · ' + t; $('#kick').textContent = t + ' · real orders on mainnet';
+}
 
 /* ---------- burner wallet: real transaction mode (testnet only) ---------- */
 const burner = { acct: null, bal: 0n, nonce: null, gas: 6000000000n, ready: false, err: null };
@@ -495,7 +536,7 @@ function paintBurner() {
   if (burner.err) { el.textContent = 'Real transaction mode unavailable: ' + burner.err; return; }
   if (!burner.acct) return;
   const bal = Number(burner.bal / 10n ** 12n) / 1e6;
-  el.innerHTML = `<b>DreamDEX real transaction mode: ${burner.ready ? 'ON' : 'OFF'}.</b> This page made a throwaway testnet wallet that lives only in this browser. Send it a little Somnia Tokyo testnet STT and every round sends a real transaction from it.<br>Address: <b class="num">${burner.acct.address}</b><button class="copy" id="cp">copy</button> · Balance: <b class="num">${bal} STT</b>`;
+  el.innerHTML = `<b>SomniaX real transaction mode: ${burner.ready ? 'ON' : 'OFF'}.</b> This page made a throwaway testnet wallet that lives only in this browser. Send it a little Somnia Tokyo testnet STT and every round sends a real transaction from it.<br>Address: <b class="num">${burner.acct.address}</b><button class="copy" id="cp">copy</button> · Balance: <b class="num">${bal} STT</b>`;
   const cp = $('#cp'); if (cp) cp.onclick = () => { navigator.clipboard && navigator.clipboard.writeText(burner.acct.address); cp.textContent = 'copied'; };
   if (!server) { const p = $('#pReal'); p.textContent = 'real tx: ' + (burner.ready ? 'on' : 'off'); p.classList.toggle('on', burner.ready); }
 }
@@ -515,7 +556,7 @@ function sampleAll() { if (document.hidden || racing) return; VENUES.forEach((v,
 setTimeout(sampleAll, 700); setTimeout(sampleAll, 1900); setInterval(sampleAll, 3000);
 
 function paintText() {
-  const p = dream.px.last() ?? hl.px.last(); $('#px').textContent = p ? '$' + fpx(p) : '...';
+  const p = dream.px.last() ?? (hl ? hl.px.last() : null); $('#px').textContent = p ? '$' + fpx(p) : '...';
   for (const v of VENUES) {
     const s = fpx(v.px.last());
     if (s !== v.lg.textContent) { v.lg.textContent = s; v.lg.classList.add('tick'); clearTimeout(v.tk); v.tk = setTimeout(() => v.lg.classList.remove('tick'), 280); }
@@ -554,7 +595,7 @@ function layout(w, h) {
 }
 // Horse, track and fence art from Chain Derby by SmoothBot (https://github.com/SmoothBot/chain-derby, MIT License).
 const LOGO = {}; // each venue's own app icon, used only to identify it (see public/logos/CREDITS.txt)
-function loadLogos() { for (const v of VENUES) { const im = new Image(); im.onload = () => { LOGO[v.id] = im; }; im.src = ASSET + 'logos/' + v.id + (v.id === 'perpl' ? '.svg' : '.png'); } }
+function loadLogos() { for (const v of VENUES) { const im = new Image(); im.onload = () => { LOGO[v.id] = im; }; im.src = ASSET + 'logos/' + logoFile(v); } }
 function logoCircle(x, v, cx, cy, r) { // draws the venue logo in a circle, or the colored letter until it loads
   const im = LOGO[v.id];
   if (!im) { x.beginPath(); x.arc(cx, cy, r, 0, 6.3); x.fillStyle = v.color; x.fill(); x.fillStyle = '#fff'; x.font = `700 ${Math.round(r * 0.85)}px ` + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(v.badge, cx, cy + r * 0.05); x.textAlign = 'left'; return; }
@@ -667,7 +708,7 @@ function drawTrack(t) {
       else if (r.conf != null) {
         nose = L.x0 + run * Math.min(1, ms / Math.max(1, r.conf)); gait = ms > 0 ? 1 : 0; status = ms > 0 ? 'running...' : 'in the gate';
         if (ms >= r.conf) {
-          if (rp.fin[v.id] == null) { rp.fin[v.id] = t; if (rd.rank[v.id] === 1) rp.flashAt = t; }
+          if (rp.fin[v.id] == null) { rp.fin[v.id] = t; if (rd.rank[v.id] === 1) { rp.flashAt = t; sfx.bell(); } }
           const d = t - rp.fin[v.id]; nose = Math.min(w - 6, L.xf + L.R * 0.72) * (1 - Math.exp(-d / 260)) + L.xf * Math.exp(-d / 260); gait = Math.exp(-d / 520);
           place = rd.rank[v.id]; status = RANK[place] + ' · ' + fms(r.conf); scol = place === 1 ? '#c98a00' : '#3b2a1e';
         }
@@ -713,6 +754,7 @@ function setCall(txt, live) { if (callEl.textContent !== txt) callEl.textContent
   const t = now();
   if (!document.hidden) {
     drawTrack(t);
+    if (replay && t - replay.start > replay.pre && t - replay.start < replay.pre + replay.run) { const running = VENUES.filter(v => replay.rd.res[v.id] && replay.rd.res[v.id].api != null && replay.fin[v.id] == null).length; if (running) sfx.gallop(running); }
     if (replay && !replay.revealed && t - replay.start >= replay.pre + replay.run + 500) { replay.revealed = true; reveal(replay.rd); } // the result appears only once the race is run
   }
   requestAnimationFrame(frame);
@@ -743,8 +785,8 @@ async function measureServer(side) {
   const rd = { t0: 0, side, stock, size, res: {}, blocks: {}, pxs: {}, S: 600, done: false, winner: null, server: true };
   $('#note').textContent = 'Orders are on their way...';
   const dry = /[?&]noreal\b/.test(location.search) ? '&real=0' : '';
-  let j; try { j = await (await fetch(`/api/race?market=${stock}&side=${side}${dry}`, { cache: 'no-store' })).json(); } catch (e) { j = { error: e.message, venues: {} }; }
-  if (j.error === 'busy') { await sleep(4000); try { j = await (await fetch(`/api/race?market=${stock}&side=${side}${dry}`, { cache: 'no-store' })).json(); } catch (e) { j = { error: e.message, venues: {} }; } }
+  let j; try { j = await (await fetch(`/api/race?market=${stock}&side=${side}${dry}${VS ? '&vs=' + VS : ''}`, { cache: 'no-store' })).json(); } catch (e) { j = { error: e.message, venues: {} }; }
+  if (j.error === 'busy') { await sleep(4000); try { j = await (await fetch(`/api/race?market=${stock}&side=${side}${dry}${VS ? '&vs=' + VS : ''}`, { cache: 'no-store' })).json(); } catch (e) { j = { error: e.message, venues: {} }; } }
   for (const v of VENUES) {
     const s = (j.venues || {})[v.id] || { error: j.error || 'no data' };
     rd.res[v.id] = { unlisted: !!s.unlisted, api: s.network, blk: s.floor, conf: s.confirmed, basis: s.basis, kind: s.kind, docsMs: s.docsMs, err: s.error, status: s.status, exec: s.execMicros, tx: s.tx, ack: s.ack, maker: s.maker, proof: s.proof, reply: s.reply };
@@ -772,8 +814,8 @@ async function measure(side) {
   await Promise.all(jobs);
   const d = rd.res.dreamdex, h = rd.res.hyperliquid;
   if (d.real != null) { d.conf = d.real; d.basis = 'real'; } else if (d.blk != null) { d.conf = d.blk; d.basis = 'block'; }
-  if (h.api != null) { h.conf = h.api + HL_DOC_MS; h.basis = 'docs'; h.docsMs = HL_DOC_MS; }
-  const li = rd.res.lighter; if (li.api != null) { li.conf = li.api + LIGHTER_DOC_MS; li.basis = 'docs'; li.docsMs = LIGHTER_DOC_MS; }
+  if (h && h.api != null) { h.conf = h.api + HL_DOC_MS; h.basis = 'docs'; h.docsMs = HL_DOC_MS; }
+  const li = rd.res.lighter; if (li && li.api != null) { li.conf = li.api + LIGHTER_DOC_MS; li.basis = 'docs'; li.docsMs = LIGHTER_DOC_MS; }
   if (d.basis === 'real') d.kind = 'transaction';
   finishRound(rd);
   for (const v of VENUES) if (v.kind === 'chain') rd.blocks[v.id] = v.arrivals.filter(a => a.t >= rd.t0 && a.t <= rd.t0 + rd.S).map(a => a.t - rd.t0);
@@ -795,6 +837,7 @@ function countUp(el, to) {
 function noteFor(rd) { $('#note').textContent = `${rd.side.toUpperCase()} ${rd.stock}-PERP · about $11 per venue, priced so it cannot fill`; }
 // The official result: winner, then every runner with its time, margin, how it was measured and its proof.
 function reveal(rd) {
+  sfx.cheer();
   const el = $('#verdict'), w = rd.winner && V[rd.winner];
   const head = `<div class="rhead"><span class="t">Race ${rd.no} results <em>· ${esc(rd.stock)}-PERP ${esc(rd.side)}</em></span><span class="stamp">${w ? 'PHOTO FINISH' : 'NO RACE'}</span></div>`;
   if (!w) { el.innerHTML = `<div class="result">${head}<p class="rfoot">No venue confirmed this round. Check the connection and try again.</p></div>`; return; }
@@ -806,9 +849,9 @@ function reveal(rd) {
   const row = (v, i, n) => { const r = rd.res[v.id], [cls, txt] = tagOf(r);
     const time = r.unlisted ? 'not listed' : r.conf != null ? (r.basis === 'docs' ? '≈ ' : '') + fms(r.conf) : r.api != null ? 'DNF' : 'no answer';
     const mg = n === 1 ? 'winner' : r.conf != null ? '+' + fms(r.conf - wc) : '·';
-    return `<li class="${n === 1 ? 'first' : ''}" style="--c:${v.color};--d:${(0.25 + i * 0.1).toFixed(2)}s"><span class="pos">${n ? RANK[n] : '·'}</span><span class="hn"><img class="lg" src="${ASSET}logos/${v.id}${v.id === 'perpl' ? '.svg' : '.png'}" alt=""><span>${v.name}<small>${esc(v.sub)}</small></span></span><span class="rt num">${time}</span><span class="mg">${mg}</span><span class="tg ${cls}"${r.err ? ` title="${esc(r.err)}"` : ''}>${r.unlisted ? 'not listed' : r.api == null ? 'no answer' : txt}</span>${proof(r, v)}</li>`; };
+    return `<li class="${n === 1 ? 'first' : ''}" style="--c:${v.color};--d:${(0.25 + i * 0.1).toFixed(2)}s"><span class="pos">${n ? RANK[n] : '·'}</span><span class="hn"><img class="lg" src="${ASSET}logos/${logoFile(v)}" alt=""><span>${v.name}<small>${esc(v.sub)}</small></span></span><span class="rt num">${time}</span><span class="mg">${mg}</span><span class="tg ${cls}"${r.err ? ` title="${esc(r.err)}"` : ''}>${r.unlisted ? 'not listed' : r.api == null ? 'no answer' : txt}</span>${proof(r, v)}</li>`; };
   const foot = rd.server ? (rd.cached ? 'This result was reused from a race moments ago.' : '')
-    : rd.res.dreamdex.basis === 'real' ? 'Measured in your browser. A real transaction on DreamDEX testnet, estimates elsewhere.' : 'Measured in your browser. Nothing was signed or sent.';
+    : rd.res.dreamdex.basis === 'real' ? 'Measured in your browser. A real transaction on SomniaX testnet, estimates elsewhere.' : 'Measured in your browser. Nothing was signed or sent.';
   el.innerHTML = `<div class="result">${head}<div class="winner"><span class="cup">🏆</span><span class="nm" style="color:${w.color}">${w.name}</span><span class="tm"><b class="num" id="cnt">0</b><small>ms to confirm your ${esc(rd.side)}</small></span></div><ol class="board">${ranked.map((v, i) => row(v, i, i + 1)).join('')}${rest.map((v, i) => row(v, ranked.length + i, 0)).join('')}</ol>${foot ? `<p class="rfoot">${foot}</p>` : ''}</div>`;
   countUp($('#cnt'), wc);
   for (const b of el.querySelectorAll('.rep')) b.onclick = () => { const v = V[b.dataset.v], r = rd.res[v.id]; $('#repT').textContent = v.name + ' replied'; $('#repB').textContent = JSON.stringify(r.reply, null, 2); $('#repW').textContent = r.proof && r.proof.where ? r.proof.where + '.' : ''; $('#rep').showModal(); };
@@ -823,14 +866,15 @@ function startReplay(rd) {
   const confs = VENUES.map(v => rd.res[v.id].conf).filter(c => c != null), apis = VENUES.map(v => rd.res[v.id].api).filter(c => c != null);
   const max = confs.length ? Math.max(...confs) : apis.length ? Math.max(...apis) * 1.5 : 500, min = confs.length ? Math.min(...confs) : max;
   const T = Math.max(40, max * 1.03), p = Math.max(1, Math.min(3.2, Math.log(Math.max(1, min) / T) / Math.log(0.2)));
+  sfx.fanfare();
   replay = { start: now(), pre: 800, run: 6800, T, p, rd, fin: {}, revealed: false, flashAt: null };
   for (const v of VENUES) v.ph = Math.random() * 6;
 }
 async function go(side, n) {
-  if (racing) return; lastSide = side; lock(true);
+  if (racing) return; sfx.unlock(); lastSide = side; lock(true);
   try {
     await waitQuotes(3500);
-    $('#verdict').innerHTML = `<div class="wait">${server ? 'Sending real orders to five venues' : 'Racing'}</div>`;
+    $('#verdict').innerHTML = `<div class="wait">${server ? `Sending real orders to ${VENUES.length} venues` : 'Racing'}</div>`;
     let rd; for (let i = 0; i < n; i++) { rd = await measure(side); rd.no = ++raceNo; $('#raceNo').textContent = 'Race ' + (raceNo + 1); noteFor(rd); if (i < n - 1) await sleep(350); }
     $('#verdict').innerHTML = '';
     startReplay(rd);
@@ -850,7 +894,7 @@ fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).th
   dropVenues(v => { const sv = h.venues && h.venues[v.id]; return v.id !== 'dreamdex' && (!sv || sv.realOrders === false); });
   { const n = VENUES.length; $('#pLive').innerHTML = `<b>·/${n}</b> venues live`; }
   const p = $('#pReal'); p.textContent = 'real orders · measured from ' + h.region; p.classList.add('on');
-  $('#kick').textContent = 'Crypto perps · real orders on mainnet · measured from Tokyo';
+  $('#kick').textContent = (VS ? 'SomniaX vs ' + V[VS].name : 'Crypto perps') + ' · real orders on mainnet · measured from Tokyo';
 }).catch(() => { dropVenues(v => v.serverOnly); initBurner(); });
 window.__race = { VENUES, V, go, burner, realTx, get round() { return round; } };
 </script>

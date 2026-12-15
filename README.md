@@ -16,13 +16,14 @@ The code is open so that anyone can check what is measured and run it themselves
 
 | Venue | Network | Order | Clock stops at | Proof |
 |---|---|---|---|---|
-| DreamDEX | Somnia Tokyo mainnet | limit order via `eth_sendRawTransactionSync`, cancelled right after (untimed) | the transaction receipt | tx on the Somnia explorer |
+| SomniaX (formerly DreamDEX) | Somnia Tokyo mainnet | limit order via `eth_sendRawTransactionSync`, cancelled right after (untimed) | the transaction receipt | tx on the Somnia explorer |
 | Hyperliquid | mainnet | IOC order over the WebSocket `post` action | Hyperliquid's order response | tx on the Hyperliquid explorer |
 | Arcus | mainnet | IOC order over WebSocket `placeOrder` | final order state on the public `orders` stream | the order in Arcus's public order list for the account (`/v1/orders?address=`) |
 | Lighter | mainnet | IOC order via REST `sendTx` | final order state on the `account_all_orders` stream | the transaction on Lighter's public API (`/api/v1/tx?by=hash`), kept for a few minutes only |
 | Aster | mainnet | IOC order via REST `/fapi/v3/order` | the REST response with the final status | Aster's own reply (no public record of a single order) |
 | RISEx | RISE Chain mainnet | IOC order via REST `/v1/orders/place`, signed with an EIP-712 permit by a session key (post-only limit, cancelled after, on post-only markets) | the REST response after the order transaction executed | tx on the RISE explorer |
 | Perpl | Monad mainnet | IOC order as an `OrderRequest` frame on the trading WebSocket, signed in with an Ed25519 API key | the `OrdersUpdate` that reports the order finished | tx on Monadscan |
+| ATLAS | LayerZero ATLAS mainnet (on Zero) | IOC order via JSON-RPC `atlas.sendRawTransaction`, a binary envelope signed (Opaque, secp256k1) by an instruction key bound to the account | the write's answer, which carries the order's immediate outcome (final for IOC) | tx on the ATLAS explorer |
 
 The results board also shows each venue's own reply for its order (a "reply" button).
 
@@ -30,8 +31,8 @@ Each round also times one small request on the same open connection (the "networ
 
 Known differences, stated on the page as well:
 
-- Markets: BTC, ETH, SOL, HYPE, XRP, DOGE, BNB, ZEC, the crypto perps DreamDEX lists on mainnet that the other venues list too (`lib/markets.js`). Perpl does not list XRP, DOGE or BNB; on those markets it sits the race out. Perpl refuses browser connections from other sites, so its lane exists only when the page runs with the race server.
-- The DreamDEX leg is a resting limit order (an IOC order with nothing to match reverts on chain); the other venues get IOC orders. All are priced away from the market: 3% (1.5% on Aster and RISEx, inside their price bands).
+- Markets: BTC, ETH, SOL, HYPE, XRP, DOGE, BNB, ZEC, the crypto perps SomniaX lists on mainnet that the other venues list too (`lib/markets.js`). Perpl does not list XRP, DOGE or BNB, and ATLAS does not list DOGE or BNB; on those markets they sit the race out. Perpl refuses browser connections from other sites, so its lane (and the ATLAS lane) exists only when the page runs with the race server.
+- The SomniaX leg is a resting limit order (an IOC order with nothing to match reverts on chain); the other venues get IOC orders. All are priced away from the market: 3% (1.5% on Aster and RISEx, inside their price bands).
 - Order sizes are near each venue's minimum, mostly 6 to 19 USD; a computed size above 80 USD is refused (`MAX_NOTIONAL_USD`). A venue without credentials on the server is left out of the race.
 - The accounts are small, fresh accounts on public APIs. Lighter standard accounts carry a published 300 ms taker delay.
 - If the event loop stalls by more than 25 ms during a round, the round is run again (at most three attempts).
@@ -68,7 +69,14 @@ node scripts/secrets.mjs list
 node scripts/secrets.mjs set HL_AGENT_KEY
 ```
 
-The names are in `.env.example`. Every venue is optional; without a key a venue only reports network time. On a local or preview deployment, add `?noreal` to the page URL to send only the DreamDEX order (production rejects it).
+ATLAS needs a wallet that holds a little USDT on ATLAS (deposit through any ATLAS venue app), then one signature from that wallet to bind the race's instruction key:
+
+```bash
+node scripts/atlas-setup.mjs key    # makes ATLAS_KEY in the Keychain, prints its address
+node scripts/atlas-setup.mjs bind   # http://localhost:5210, your wallet signs the bind; stores ATLAS_ACCOUNT
+```
+
+The names are in `.env.example`. Every venue is optional; without a key a venue only reports network time. On a local or preview deployment, add `?noreal` to the page URL to send only the SomniaX order (production rejects it).
 
 Never commit keys. Use API or agent keys that cannot withdraw, and keep only a few dollars on each account.
 

@@ -74,6 +74,19 @@ ok('arcus ed25519 signature', sig.length === 128 && verify(null, Buffer.from(pp)
   ok('lighter credential check', lighterCred({ LIGHTER_API_PRIVATE_KEY: k.privateKey, LIGHTER_ACCOUNT_INDEX: '12345', LIGHTER_API_KEY_INDEX: '4' }).cred.ai === 12345 && !!lighterCred({ LIGHTER_API_PRIVATE_KEY: 'abc', LIGHTER_ACCOUNT_INDEX: '1', LIGHTER_API_KEY_INDEX: '4' }).credError);
 }
 
+{ // ATLAS: rebuild the signed transfer from docs.atlas.layerzero.network (API > Authentication) byte for byte
+  const { txBytes, typedEnvelope, mant, placeOrderBody } = await import('../lib/atlas.js');
+  const { sign } = await import('viem/accounts');
+  const A = 'f39fd6e51aad88f6f4ce6ab8827279cfffb92266', B = '71d4b8e2a5c9f3b6d0e7a1c4f8b2d5e9a3c6f0b4';
+  const body = Uint8Array.from(Buffer.from(A + B + '00000001' + mant('50', 12).toString(16).padStart(32, '0') + '6f72642d3432' + '00'.repeat(58), 'hex'));
+  const tx = txBytes({ authority: '0x' + A, signer: '0x' + A, nonce: { gapless: 1n, expiresAt: 1800000000n }, selector: 0x6e61, body });
+  const s = await sign({ hash: '0x9536c8683d4a1e4ca1151d102100693d06697915acf9e6aae652bc0bdba6d62e', privateKey: '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80' });
+  const raw = typedEnvelope(tx, 33003, s.r + s.s.slice(2) + (s.yParity ? '01' : '00'));
+  ok('atlas envelope matches the documented transfer', raw.endsWith('80eb41c305a9f6ca3869eecc68651440647398ed38201aa7fdd0fc53430ff46ce2f7d71d165d747da37431fab5c900323c81b0aea1d3483c26f3fe3e1711bcc53f920b01') && raw.startsWith('0x0011000080ebf39fd6e51aad88f6f4ce6ab8827279cfffb92266'));
+  const po = placeOrderBody({ account: '0x' + A, perpId: 1, clientOrderId: '0x' + '11'.repeat(16), buy: true, qty: '0.0003', price: '40000' });
+  ok('atlas placeOrder layout', po.length === 20 + 5 + 16 + 1 + 8 + 10 + 1 + 1 + 1 + 1, po.length + ' bytes');
+}
+
 if (process.argv.includes('--online')) {
   const a = privateKeyToAccount(generatePrivateKey()), nonce = Date.now();
   const act = { type: 'order', orders: [{ a: 0, b: false, p: '1000000', s: '0.001', r: false, t: { limit: { tif: 'Alo' } } }], grouping: 'na' };
