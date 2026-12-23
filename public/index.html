@@ -584,7 +584,7 @@ function paintText() {
     v.row[3].textContent = v.hist.conf.length ? v.wins : '·';
     v.row[4].textContent = n ? tagOf({ basis: v.lastBasis, kind: v.lastKind })[1] : '·';
   }
-  const live = VENUES.filter(v => (v.warm && !v.err) || (v.serverOnly && server)).length;
+  const live = VENUES.filter(v => (v.warm && !v.err) || (server && server.venues && server.venues[v.id])).length; // the race server measures every venue it has a key for
   const pl = $('#pLive'); pl.innerHTML = `<b>${live}/${VENUES.length}</b> venues live`; pl.classList.toggle('on', live === VENUES.length);
   if (!round && !racing) $('#note').textContent = live < VENUES.length ? `Warming up connections: ${live}/${VENUES.length} ready` : 'Ready. Pick a side.';
 }
@@ -740,7 +740,7 @@ function drawTrack(t) {
     const y = L.top + i * L.LH, cy = y + L.LH / 2 + 6 * L.s, r = rd ? rd.res[v.id] : null;
     let nose = L.x0, gait = 0, place = 0, status = null, scol = '#8a7563';
     if (!listed(v) && !(rp && r && !r.unlisted)) status = 'not listed for ' + stock;
-    else if (!rp) { status = racing ? 'on its way...' : (v.warm && !v.err) || (v.serverOnly && server) ? 'ready' : v.err ? 'unreachable' : 'warming up'; if (racing) nose = L.x0 + Math.sin(t / 90 + i * 2) * 1.5; }
+    else if (!rp) { status = racing ? 'on its way...' : (v.warm && !v.err) || (server && server.venues && server.venues[v.id]) ? 'ready' : v.err ? 'unreachable' : 'warming up'; if (racing) nose = L.x0 + Math.sin(t / 90 + i * 2) * 1.5; }
     else if (r) {
       if (r.unlisted) status = 'not listed for ' + rd.stock;
       else if (r.api == null) status = 'no answer';
