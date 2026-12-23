@@ -99,6 +99,15 @@ main{max-width:1160px;margin:0 auto;padding:0 16px 70px}
 .pf.dim{color:#b3a493}
 .rfoot{margin:0;padding:6px 18px 14px;color:var(--mute);font-size:14.5px}
 /* sections */
+.board{margin-top:22px}
+.btab{width:100%;border-collapse:collapse;font-size:15px}
+.btab th{text-align:left;color:var(--mute);font:600 13px var(--font);padding:6px 8px;border-bottom:2px dashed var(--line)}
+.btab td{padding:9px 8px;border-bottom:1px dashed var(--line)}
+.btab tr:last-child td{border-bottom:0}
+.btab .num{text-align:right;white-space:nowrap}.btab th.num{text-align:right}
+.btab small{color:var(--mute);font-size:12px;margin-left:4px}
+.btab tr.lead td{background:#fff6dc}
+@media (max-width:640px){.btab .h2h,.btab .rc{display:none}}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:22px}
 .panel{background:var(--card);border-radius:22px;padding:16px 18px;box-shadow:0 4px 0 rgba(120,90,60,.1)}
 .ptitle{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:0 0 10px;font:700 22px var(--font)}
@@ -212,6 +221,10 @@ footer a{font-weight:600}
   </section>
   <div id="verdict"></div>
 
+  <section class="panel board" id="board" hidden>
+    <h3 class="ptitle">All races so far <small id="boardSub"></small></h3>
+    <table class="btab"><thead><tr><th>Venue</th><th class="num">Wins</th><th class="num">Median</th><th class="h2h">Against SomniaX</th><th class="num rc">Races</th></tr></thead><tbody id="boardBody"></tbody></table>
+  </section>
   <section class="grid2">
     <div class="panel">
       <h3 class="ptitle">Live prices <small id="toteT">BTC-PERP</small></h3>
@@ -901,8 +914,17 @@ function countUp(el, to) {
 }
 function noteFor(rd) { $('#note').textContent = `${rd.side.toUpperCase()} ${rd.stock}-PERP · about $11 per venue, priced so it cannot fill`; }
 // The official result: winner, then every runner with its time, margin, how it was measured and its proof.
+// All-time leaderboard from /api/stats (every full race ever run on this site, kept by the race server).
+async function loadBoard() {
+  let j; try { j = await (await fetch('/api/stats')).json(); } catch { return; }
+  if (!j || !j.venues || !j.races) return;
+  const rows = VENUES.filter(v => j.venues[v.id]).map(v => [v, j.venues[v.id]]).sort((a, b) => b[1].wins - a[1].wins || (a[1].medianMs ?? 1e9) - (b[1].medianMs ?? 1e9));
+  $('#boardBody').innerHTML = rows.map(([v, e], i) => `<tr class="${i ? '' : 'lead'}"><td><img class="lg" src="${ASSET}logos/${logoFile(v)}" alt="" style="--c:${v.color}">${esc(v.name)}</td><td class="num">${e.wins}<small>${Math.round(100 * e.wins / Math.max(1, e.races))}%</small></td><td class="num">${fms(e.medianMs)}</td><td class="h2h">${v.id === 'dreamdex' ? '·' : `SomniaX faster in ${e.beatenBySomniax} of ${e.beatenBySomniax + e.beatSomniax}`}</td><td class="num rc">${e.races}</td></tr>`).join('');
+  $('#boardSub').textContent = `${j.races.toLocaleString('en-US')} real races since ${new Date(j.since).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+  $('#board').hidden = false;
+}
 function reveal(rd) {
-  sfx.cheer();
+  sfx.cheer(); setTimeout(loadBoard, 1500);
   const el = $('#verdict'), w = rd.winner && V[rd.winner];
   const head = `<div class="rhead"><span class="t">Race ${rd.no} results <em>· ${esc(rd.stock)}-PERP ${esc(rd.side)}</em></span><span class="stamp">${w ? 'PHOTO FINISH' : 'NO RACE'}</span></div>`;
   if (!w) { el.innerHTML = `<div class="result">${head}<p class="rfoot">No venue confirmed this round. Check the connection and try again.</p></div>`; return; }
@@ -954,7 +976,7 @@ function dropVenues(test) {
 }
 fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).then(h => {
   if (!h || !h.ok) { dropVenues(v => v.serverOnly); initBurner(); return; }
-  server = h;
+  server = h; loadBoard();
   // A venue the server has no credentials for would only ever show 'did not finish': leave it out of the race.
   dropVenues(v => { const sv = h.venues && h.venues[v.id]; return v.id !== 'dreamdex' && (!sv || sv.realOrders === false); });
   { const n = VENUES.length; $('#pLive').innerHTML = `<b>·/${n}</b> venues live`; }

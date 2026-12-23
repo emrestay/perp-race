@@ -26,7 +26,7 @@ if (!process.env.DREAMDEX_KEY) {
     process.env.DREAMDEX_KEY = k; found.push('DREAMDEX_KEY (new testnet burner, stored in Keychain)');
   } catch {}
 }
-const routes = { '/api/race': (await import('./api/race.js')).GET, '/api/health': (await import('./api/health.js')).GET };
+const routes = { '/api/race': (await import('./api/race.js')).GET, '/api/health': (await import('./api/health.js')).GET, '/api/stats': (await import('./api/stats.js')).GET };
 const recent = [];
 const STATIC = { '/': 'public/index.html', '/index.html': 'public/index.html' };
 

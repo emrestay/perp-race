@@ -6,7 +6,8 @@
 //   - inside one instance races run one at a time with a minimum gap, and a short queue.
 import { runRace } from '../lib/race.js';
 import { MARKETS as STOCKS } from '../lib/markets.js';
-import { sleep } from '../lib/util.js';
+import { sleep, withTimeout } from '../lib/util.js';
+import { recordRace } from '../lib/stats.js';
 
 const MIN_GAP_MS = 10000, CDN_TTL_S = 12, MAX_QUEUE = 2;
 const ALLOWED = new Set(['market', 'side', 'real', 'vs']);
@@ -25,6 +26,8 @@ function schedule(key, opts) {
     if (c && Date.now() - c.at < MIN_GAP_MS) return { ...c.result, cached: true };
     const wait = MIN_GAP_MS - (Date.now() - lastAt); if (wait > 0) await sleep(wait);
     const r = await runRace(opts); lastAt = Date.now(); recent.set(key, { at: lastAt, result: r });
+    // all-time leaderboard: full races only (no test rounds, no head to heads); a storage problem never fails the race
+    if (opts.record) await withTimeout(recordRace(r), 4000, 'stats').catch(e => console.log('stats not recorded: ' + e.message));
     return r;
   }).finally(() => pending.delete(key));
   chain = p.catch(() => {}); pending.set(key, p);
@@ -41,7 +44,7 @@ export async function GET(request) {
   const dry = real === '0';
   // real=0: never touch a mainnet account. Venues with keys fall back to their network-only lane.
   const env = dry ? { ...process.env, HL_AGENT_KEY: '', ARCUS_API_SECRET: '', ARCUS_ADDRESS: '', LIGHTER_API_PRIVATE_KEY: '', LIGHTER_ACCOUNT_INDEX: '', LIGHTER_API_KEY_INDEX: '', ASTER_SIGNER_KEY: '', RISEX_ACCOUNT: '', RISEX_SIGNER_KEY: '', ATLAS_KEY: '', ATLAS_ACCOUNT: '' } : process.env;
-  const p = schedule(`${stock}|${sideRaw}|${dry ? 'dry' : 'real'}|${vs || 'all'}`, { stock, side: sideRaw, env, only: vs ? ['dreamdex', vs] : null });
+  const p = schedule(`${stock}|${sideRaw}|${dry ? 'dry' : 'real'}|${vs || 'all'}`, { stock, side: sideRaw, env, only: vs ? ['dreamdex', vs] : null, record: !dry && !vs });
   if (!p) return json({ error: 'busy', message: 'Another race is running. Try again in a few seconds.' }, 429);
   try {
     const r = await p, out = { ...r, venues: Object.fromEntries(Object.entries(r.venues).map(([k, v]) => { const { frame, ...rest } = v; return [k, rest]; })) }; // raw venue frames stay in the server log only

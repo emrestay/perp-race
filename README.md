@@ -26,6 +26,8 @@ The code is open so that anyone can check what is measured and run it themselves
 
 The results board also shows each venue's own reply for its order (a "reply" button).
 
+Every full race (not a cached replay, a `?vs=` head to head or a test round) is added to an all-time board kept in a private Vercel Blob store (`lib/stats.js`, `GET /api/stats`): wins, median confirmation time and how often SomniaX beat each venue. It starts from the 146 races in the function logs from 15 to 19 December 2026 (`lib/stats-seed.js`).
+
 Each round also times one small request on the same open connection (the "network" time), so the network part and the venue part can be told apart.
 
 Known differences, stated on the page as well:
@@ -43,6 +45,7 @@ Known differences, stated on the page as well:
 ```
 api/race.js        GET /api/race?market=BTC&side=short  one race (rate limited, cached for 12 s)
 api/health.js      GET /api/health                      which venues have credentials, never a secret
+api/stats.js       GET /api/stats                       the all-time board (cached for a minute)
 lib/race.js        connect, warm, fire, settle, rank
 lib/<venue>.js     one adapter per venue (signing, order, final state, proof)
 lib/markets.js     market mapping for every venue, plus the size guard

@@ -77,6 +77,15 @@ ok('arcus ed25519 signature', sig.length === 128 && verify(null, Buffer.from(pp)
   ok('atlas placeOrder layout', po.length === 20 + 5 + 16 + 1 + 8 + 10 + 1 + 1 + 1 + 1, po.length + ' bytes');
 }
 
+{ // leaderboard: wins, head to head with SomniaX, unlisted markets left out
+  const { applyRace, summarize } = await import('../lib/stats.js');
+  let s = applyRace(null, { at: 1, winner: 'dreamdex', venues: { dreamdex: { confirmed: 20 }, atlas: { confirmed: 25 }, lighter: { confirmed: 300 } } });
+  s = applyRace(s, { at: 2, winner: 'atlas', venues: { dreamdex: { confirmed: 30 }, atlas: { confirmed: 26 }, lighter: { error: 'x' } } });
+  s = applyRace(s, { at: 3, winner: 'dreamdex', venues: { dreamdex: { confirmed: 21 }, atlas: { unlisted: true }, lighter: { confirmed: 310 } } });
+  const m = summarize(s), a = m.venues.atlas, l = m.venues.lighter;
+  ok('leaderboard counts', m.races === 3 && m.venues.dreamdex.wins === 2 && a.wins === 1 && a.races === 2 && a.beatenBySomniax === 1 && a.beatSomniax === 1 && a.medianMs === 25.5 && l.races === 3 && l.finished === 2 && l.beatenBySomniax === 2);
+}
+
 if (process.argv.includes('--online')) {
   const a = privateKeyToAccount(generatePrivateKey()), nonce = Date.now();
   const act = { type: 'order', orders: [{ a: 0, b: false, p: '1000000', s: '0.001', r: false, t: { limit: { tif: 'Alo' } } }], grouping: 'na' };
