@@ -8,7 +8,7 @@
 # VERCEL_Q=<dir> uses that Vercel login folder (vercel -Q), e.g. a personal login kept apart from a work one.
 cd "$(dirname "$0")/.." || exit 1
 TARGET="${1:-preview}"; shift 2>/dev/null
-ALL="DREAMDEX_KEY HL_AGENT_KEY ARCUS_API_SECRET ARCUS_ADDRESS ARCUS_ACCOUNT_INDEX LIGHTER_API_PRIVATE_KEY LIGHTER_ACCOUNT_INDEX LIGHTER_API_KEY_INDEX ASTER_SIGNER_KEY RISEX_ACCOUNT RISEX_SIGNER_KEY PERPL_API_KEY PERPL_API_KEY_SECRET ATLAS_KEY ATLAS_ACCOUNT"
+ALL="DREAMDEX_KEY HL_AGENT_KEY ARCUS_API_SECRET ARCUS_ADDRESS ARCUS_ACCOUNT_INDEX LIGHTER_API_PRIVATE_KEY LIGHTER_ACCOUNT_INDEX LIGHTER_API_KEY_INDEX ASTER_SIGNER_KEY RISEX_ACCOUNT RISEX_SIGNER_KEY ATLAS_KEY ATLAS_ACCOUNT"
 NAMES="${*:-$ALL}"
 # The Vercel CLI lives under nvm, which a plain bash script does not load. Find it and put its folder
 # (which also holds node) on PATH.
@@ -30,4 +30,4 @@ for n in $NAMES; do
   else echo "FAILED  $n (exit $rc)"; printf '%s\n' "${out//$v/[value hidden]}" | tail -6 | sed 's/^/        /'; fi
 done
 echo "done. Names now on Vercel ($TARGET):"
-vercel env ls "$TARGET" 2>/dev/null | awk '$1 ~ /^(DREAMDEX|HL_|ARCUS|LIGHTER|ASTER|RISEX|PERPL|ATLAS)/ {print "  " $1 "  " $2}'
+vercel env ls "$TARGET" 2>/dev/null | awk '$1 ~ /^(DREAMDEX|HL_|ARCUS|LIGHTER|ASTER|RISEX|ATLAS)/ {print "  " $1 "  " $2}'

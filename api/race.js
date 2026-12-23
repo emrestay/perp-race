@@ -1,5 +1,5 @@
 // GET /api/race?market=BTC&side=short  → one race, measured from wherever this function runs.
-// &vs=perpl (any venue id but dreamdex) races SomniaX (venue id dreamdex) against that venue only.
+// &vs=atlas (any venue id but dreamdex) races SomniaX (venue id dreamdex) against that venue only.
 // Real orders sit behind this endpoint, so it is deliberately stingy:
 //   - only the known parameters are accepted (anything else is a 400, so the cache cannot be dodged);
 //   - successful results are cached at the CDN for a few seconds, so a crowd shares one race;
@@ -10,7 +10,7 @@ import { sleep } from '../lib/util.js';
 
 const MIN_GAP_MS = 10000, CDN_TTL_S = 12, MAX_QUEUE = 2;
 const ALLOWED = new Set(['market', 'side', 'real', 'vs']);
-const VS = new Set(['atlas', 'hyperliquid', 'arcus', 'lighter', 'aster', 'risex', 'perpl']);
+const VS = new Set(['atlas', 'hyperliquid', 'arcus', 'lighter', 'aster', 'risex']);
 let chain = Promise.resolve(), lastAt = 0;
 const recent = new Map(), pending = new Map();
 const json = (body, status = 200, cdn = false) => new Response(JSON.stringify(body), {
@@ -40,7 +40,7 @@ export async function GET(request) {
   if (real !== null && process.env.VERCEL_ENV === 'production') return json({ error: 'bad parameter' }, 400); // the test mode is not offered publicly
   const dry = real === '0';
   // real=0: never touch a mainnet account. Venues with keys fall back to their network-only lane.
-  const env = dry ? { ...process.env, HL_AGENT_KEY: '', ARCUS_API_SECRET: '', ARCUS_ADDRESS: '', LIGHTER_API_PRIVATE_KEY: '', LIGHTER_ACCOUNT_INDEX: '', LIGHTER_API_KEY_INDEX: '', ASTER_SIGNER_KEY: '', RISEX_ACCOUNT: '', RISEX_SIGNER_KEY: '', PERPL_API_KEY: '', PERPL_API_KEY_SECRET: '', ATLAS_KEY: '', ATLAS_ACCOUNT: '' } : process.env;
+  const env = dry ? { ...process.env, HL_AGENT_KEY: '', ARCUS_API_SECRET: '', ARCUS_ADDRESS: '', LIGHTER_API_PRIVATE_KEY: '', LIGHTER_ACCOUNT_INDEX: '', LIGHTER_API_KEY_INDEX: '', ASTER_SIGNER_KEY: '', RISEX_ACCOUNT: '', RISEX_SIGNER_KEY: '', ATLAS_KEY: '', ATLAS_ACCOUNT: '' } : process.env;
   const p = schedule(`${stock}|${sideRaw}|${dry ? 'dry' : 'real'}|${vs || 'all'}`, { stock, side: sideRaw, env, only: vs ? ['dreamdex', vs] : null });
   if (!p) return json({ error: 'busy', message: 'Another race is running. Try again in a few seconds.' }, 429);
   try {

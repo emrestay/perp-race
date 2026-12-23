@@ -146,6 +146,9 @@ footer{margin-top:30px;display:flex;justify-content:space-between;gap:12px;flex-
 footer a{font-weight:600}
 @media (max-width:900px){.hero,.grid2{grid-template-columns:1fr}.board li{grid-template-columns:44px 1fr auto;row-gap:4px}.board .mg{display:none}.board .tg{grid-column:2}.board .pf{grid-column:2/-1}}
 @media (max-width:640px){#track{height:540px}.call{text-align:left}}
+.xmas .flake{position:absolute;top:-12px;border-radius:50%;background:#fff;pointer-events:none;animation:snow linear infinite;z-index:0}
+@keyframes snow{to{transform:translate(18px,760px)}}
+.xmas .inner{position:relative;z-index:1}
 </style>
 </head>
 <body>
@@ -248,6 +251,10 @@ const HL_DOC_MS = 200; // hyperliquid.gitbook.io/hyperliquid-docs/hypercore/over
 const LIGHTER_DOC_MS = 300; // docs.lighter.xyz/trading/trading-fees: taker latency, standard account
 let server = null; // set when this page is served with its /api (real orders, measured from the server)
 const ASSET = location.pathname.includes('/public/') ? '' : '/';
+// Holiday skin: reindeer ponies, snow and sleigh bells, from 20 Dec to 1 Jan on the visitor's clock.
+// ?theme=xmas turns it on any day, ?theme=off turns it off. Nothing about the measurement changes.
+const XMAS = (() => { const q = new URLSearchParams(location.search).get('theme'); if (q === 'xmas') return true; if (q === 'off') return false; const d = new Date(); return (d.getMonth() === 11 && d.getDate() >= 20) || (d.getMonth() === 0 && d.getDate() <= 1); })();
+const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // Race sounds, made in the browser with Web Audio (no audio files): a bugle call at the start, hooves while
 // the horses run, a bell for the winner and a crowd when the result comes up. Off switch in the header.
 const sfx = (() => {
@@ -264,7 +271,8 @@ const sfx = (() => {
       for (const [f, o, d] of [[392, 0, 0.11], [523, 0.12, 0.11], [659, 0.24, 0.11], [784, 0.36, 0.3], [659, 0.68, 0.11], [784, 0.8, 0.5]]) { tone(a, f, t + o, d, 'square', 0.035); tone(a, f * 2, t + o, d * 0.8, 'triangle', 0.02); } },
     gallop(running) { const a = ac(); if (!a) return; const now0 = a.currentTime; if (nextHoof < now0) nextHoof = now0 + 0.02;
       const vol = Math.min(0.5, 0.12 + 0.06 * running);
-      while (nextHoof < now0 + 0.12) { burst(a, nextHoof, 0.06, vol * (beat % 3 === 2 ? 1 : 0.7), 520 + Math.random() * 260, 2.5); nextHoof += [0.075, 0.075, 0.17][beat % 3]; beat++; } },
+      while (nextHoof < now0 + 0.12) { burst(a, nextHoof, 0.06, vol * (beat % 3 === 2 ? 1 : 0.7), 520 + Math.random() * 260, 2.5);
+        if (XMAS) { burst(a, nextHoof + 0.005, 0.09, vol * 0.35, 7200 + Math.random() * 1500, 6); if (beat % 3 === 2) tone(a, [2093, 2349, 2637][beat % 9 / 3 | 0], nextHoof, 0.16, 'sine', 0.025); } nextHoof += [0.075, 0.075, 0.17][beat % 3]; beat++; } },
     unlock() { ac(); }, // called inside the Long/Short click, so browsers allow the sound that follows
     state() { return ctx ? ctx.state : 'none'; },
     bell() { const a = ac(); if (!a) return; const t = a.currentTime + 0.01; tone(a, 1318.5, t, 1.4, 'sine', 0.16); tone(a, 2637, t, 0.9, 'sine', 0.05); tone(a, 1975.5, t + 0.01, 1.1, 'sine', 0.04); },
@@ -273,14 +281,14 @@ const sfx = (() => {
 })();
 
 const STOCKS = { // crypto perps listed on SomniaX (formerly DreamDEX) mainnet and on every other venue (see lib/markets.js)
-  BTC: { pool: '0x143ebd385cc90bd178086a8f432c9084f889ef30', hl: 'BTC', arcus: 'BTC-USD', aster: 'btcusdt', lighter: 1, risex: 1, perpl: [1, 1], atlas: 1 },
-  ETH: { pool: '0x440992f9910d635201209deb679f8f0c57a6a758', hl: 'ETH', arcus: 'ETH-USD', aster: 'ethusdt', lighter: 0, risex: 2, perpl: [20, 2], atlas: 2 },
-  SOL: { pool: '0x8508a90867806d2118277372d704b97efde055b3', hl: 'SOL', arcus: 'SOL-USD', aster: 'solusdt', lighter: 2, risex: 4, perpl: [31, 3], atlas: 3 },
-  HYPE: { pool: '0x81151ad4cdf422fd660a04accb6693c0486e6ccf', hl: 'HYPE', arcus: 'HYPE-USD', aster: 'hypeusdt', lighter: 24, risex: 5, perpl: [40, 4], atlas: 5 },
-  XRP: { pool: '0x4ac6ac5824cf9de6dfa67d37b431c5d8016360a7', hl: 'XRP', arcus: 'XRP-USD', aster: 'xrpusdt', lighter: 7, risex: 6, perpl: null, atlas: 4 },
-  DOGE: { pool: '0x6441273abb267b06e88a62b06e3b2995aade65ee', hl: 'DOGE', arcus: 'DOGE-USD', aster: 'dogeusdt', lighter: 3, risex: 14, perpl: null, atlas: null },
-  BNB: { pool: '0x86818cc4e82013eab08c9dac6573ddf27a8cab6b', hl: 'BNB', arcus: 'BNB-USD', aster: 'bnbusdt', lighter: 25, risex: 3, perpl: null, atlas: null },
-  ZEC: { pool: '0xfc0f39f888d6d4f56848786cb494ca8c74213b94', hl: 'ZEC', arcus: 'ZEC-USD', aster: 'zecusdt', lighter: 90, risex: 8, perpl: [50, 2], atlas: 6 },
+  BTC: { pool: '0x143ebd385cc90bd178086a8f432c9084f889ef30', hl: 'BTC', arcus: 'BTC-USD', aster: 'btcusdt', lighter: 1, risex: 1, atlas: 1 },
+  ETH: { pool: '0x440992f9910d635201209deb679f8f0c57a6a758', hl: 'ETH', arcus: 'ETH-USD', aster: 'ethusdt', lighter: 0, risex: 2, atlas: 2 },
+  SOL: { pool: '0x8508a90867806d2118277372d704b97efde055b3', hl: 'SOL', arcus: 'SOL-USD', aster: 'solusdt', lighter: 2, risex: 4, atlas: 3 },
+  HYPE: { pool: '0x81151ad4cdf422fd660a04accb6693c0486e6ccf', hl: 'HYPE', arcus: 'HYPE-USD', aster: 'hypeusdt', lighter: 24, risex: 5, atlas: 5 },
+  XRP: { pool: '0x4ac6ac5824cf9de6dfa67d37b431c5d8016360a7', hl: 'XRP', arcus: 'XRP-USD', aster: 'xrpusdt', lighter: 7, risex: 6, atlas: 4 },
+  DOGE: { pool: '0x6441273abb267b06e88a62b06e3b2995aade65ee', hl: 'DOGE', arcus: 'DOGE-USD', aster: 'dogeusdt', lighter: 3, risex: 14, atlas: null },
+  BNB: { pool: '0x86818cc4e82013eab08c9dac6573ddf27a8cab6b', hl: 'BNB', arcus: 'BNB-USD', aster: 'bnbusdt', lighter: 25, risex: 3, atlas: null },
+  ZEC: { pool: '0xfc0f39f888d6d4f56848786cb494ca8c74213b94', hl: 'ZEC', arcus: 'ZEC-USD', aster: 'zecusdt', lighter: 90, risex: 8, atlas: 6 },
 };
 let stock = 'BTC';
 
@@ -302,12 +310,10 @@ const VENUES = [
     m: ['A real order on mainnet', "Aster replies with the order's final state", "Aster's own reply. Aster has no public record of a single order"] },
   { id: 'risex', name: 'RISEx', short: 'RISEx', badge: 'R', sub: 'RISE Chain mainnet', color: '#1fa6c9', coat: '#b8b2aa', mane: '#4b4540', kind: 'api', make: risex, ws: 'wss://ws.rise.trade/ws',
     m: ['A real order on mainnet, signed by an API wallet (session key)', 'RISEx replies after the order transaction has executed, with its result', 'The transaction, on the RISE explorer'] },
-  { id: 'perpl', name: 'Perpl', short: 'Perpl', badge: 'P', sub: 'Monad mainnet', color: '#6e54ff', coat: '#c98b5a', mane: '#5b3a22', kind: 'api', make: perpl, ws: 'wss://app.perpl.xyz/ws/v1/market-data',
-    m: ['A real order on Monad mainnet, sent over the trading socket with an API key. Not every market is listed', 'Perpl reports the order finished (canceled or expired) on the order stream', 'The transaction, on Monadscan'] },
 ];
-// ?vs=perpl (or another venue id): a head to head between SomniaX and that one venue.
+// ?vs=atlas (or another venue id): a head to head between SomniaX and that one venue.
 // Only markets that venue lists are offered, and the server runs only those two venues.
-const logoFile = v => v.logo || v.id + (v.id === 'perpl' ? '.svg' : '.png');
+const logoFile = v => v.logo || v.id + '.png';
 const VS = (() => { const q = new URLSearchParams(location.search).get('vs'); return q && q !== 'dreamdex' && VENUES.some(v => v.id === q) ? q : null; })();
 if (VS) {
   for (let i = VENUES.length - 1; i >= 0; i--) if (VENUES[i].id !== 'dreamdex' && VENUES[i].id !== VS) VENUES.splice(i, 1);
@@ -475,12 +481,7 @@ function risex(v) {
   v.ping = P.ping; v.setStock = sub;
 }
 function atlas(v) {
-  // ATLAS is measured by the race server, like Perpl: without our server (plain local page) the lane is left out.
-  v.serverOnly = true; v.ping = async () => { throw new Error('measured by the server only'); };
-}
-function perpl(v) {
-  // Perpl refuses connections from other web origins, so the browser has no feed or ping for it: the race
-  // server measures it. Without our server (plain local page) the lane is left out.
+  // ATLAS is measured by the race server: without our server (plain local page) the lane is left out.
   v.serverOnly = true; v.ping = async () => { throw new Error('measured by the server only'); };
 }
 const listed = v => !(v.id in STOCKS[stock]) || STOCKS[stock][v.id] != null;
@@ -504,6 +505,10 @@ function setStock(s) {
   $('#pxl').textContent = s + '-PERP mark on ' + dream.name; $('#stitle').textContent = s + '-PERP race'; $('#toteT').textContent = s + '-PERP'; $('#px').textContent = '...';
 }
 $('#src').href = REPO_URL;
+if (XMAS) { // holiday words and falling snow over the sky
+  document.body.classList.add('xmas'); $('h1').textContent = 'The Reindeer Derby.'; if (!VS) { document.title = 'Perp Race · The Reindeer Derby'; $('#kick').textContent = 'Reindeer edition · real orders on mainnet'; }
+  if (!CALM) { const sky = $('.sky'); for (let i = 0; i < 36; i++) { const f = document.createElement('i'); f.className = 'flake'; f.style.cssText = `left:${(i * 37) % 100}%;animation-delay:-${(i * 0.73) % 9}s;animation-duration:${7 + (i % 5)}s;opacity:${0.5 + (i % 4) * 0.12};width:${4 + (i % 3) * 2}px;height:${4 + (i % 3) * 2}px`; sky.appendChild(f); } }
+}
 if (VS) {
   const t = 'SomniaX vs ' + V[VS].name; document.title = 'Perp Race · ' + t; $('#kick').textContent = t + ' · real orders on mainnet';
 }
@@ -599,7 +604,7 @@ function loadLogos() { for (const v of VENUES) { const im = new Image(); im.onlo
 function logoCircle(x, v, cx, cy, r) { // draws the venue logo in a circle, or the colored letter until it loads
   const im = LOGO[v.id];
   if (!im) { x.beginPath(); x.arc(cx, cy, r, 0, 6.3); x.fillStyle = v.color; x.fill(); x.fillStyle = '#fff'; x.font = `700 ${Math.round(r * 0.85)}px ` + FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(v.badge, cx, cy + r * 0.05); x.textAlign = 'left'; return; }
-  x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 6.3); x.fillStyle = '#fff'; x.fill(); x.clip(); const pad = v.id === 'perpl' ? r * 0.45 : 0; x.drawImage(im, cx - r + pad, cy - r + pad, 2 * (r - pad), 2 * (r - pad)); x.restore();
+  x.save(); x.beginPath(); x.arc(cx, cy, r, 0, 6.3); x.fillStyle = '#fff'; x.fill(); x.clip(); const pad = 0; x.drawImage(im, cx - r + pad, cy - r + pad, 2 * (r - pad), 2 * (r - pad)); x.restore();
   x.beginPath(); x.arc(cx, cy, r, 0, 6.3); x.lineWidth = Math.max(1, r * 0.14); x.strokeStyle = '#fff'; x.stroke();
 }
 const ART = {}; for (const [k, f] of [['horse', 'horse-sprite.webp'], ['track', 'track.webp'], ['fence', 'fence.webp']]) { const im = new Image(); im.onload = () => { ART[k] = im; }; im.src = (location.pathname.includes('/public/') ? '' : '/') + 'derby/' + f; }
@@ -610,7 +615,25 @@ function drawPony(x, cx, cy, s, v, ph, gait, t) {
   const bob = gait > 0.05 ? 0 : -0.8 * Math.abs(Math.sin(t / 600 + v.no)) * s;
   const left = cx + (NOSE * s) - w * 0.985, top = cy + 26 * s - h + bob; // nose and hooves line up with the vector pony
   x.drawImage(im, frame * fw, 0, fw, fh, left, top, w, h);
+  if (XMAS) reindeer(x, left, top, w, h);
   logoCircle(x, v, left + w * 0.44, top + h * 0.6, h * 0.1); // venue logo on the saddle cloth
+}
+// Holiday skin: two branched antlers behind the ears and a red nose on the muzzle.
+function reindeer(x, left, top, w, h) {
+  const P = (fx, fy) => [left + fx * w, top + fy * h], lw = Math.max(1.5, h * 0.035);
+  x.save(); x.lineCap = 'round'; x.lineJoin = 'round';
+  for (const [bx, by, back] of [[0.64, 0.13, true], [0.76, 0.1, false]]) {
+    const [x0, y0] = P(bx, by), u = h * 0.01, d = back ? -1 : 1;
+    x.strokeStyle = back ? '#6b4426' : '#8a5a32'; x.lineWidth = lw;
+    x.beginPath(); x.moveTo(x0, y0); x.quadraticCurveTo(x0 - 6 * u, y0 - 12 * u, x0 - 2 * u, y0 - 22 * u); // main beam
+    x.moveTo(x0 - 4.5 * u, y0 - 11 * u); x.lineTo(x0 - 11 * u, y0 - 15 * u); // back tine
+    x.moveTo(x0 - 3 * u, y0 - 17 * u); x.lineTo(x0 + 4 * u * d, y0 - 21 * u); // front tine
+    x.stroke();
+  }
+  const [nx, ny] = P(0.955, 0.46), r = h * 0.045;
+  const g = x.createRadialGradient(nx - r * 0.3, ny - r * 0.3, r * 0.1, nx, ny, r); g.addColorStop(0, '#ff8a80'); g.addColorStop(1, '#d32f2f');
+  x.beginPath(); x.arc(nx, ny, r, 0, 6.3); x.fillStyle = g; x.fill(); x.lineWidth = Math.max(1, h * 0.012); x.strokeStyle = '#5a2a14'; x.stroke();
+  x.restore();
 }
 // A cartoon pony drawn in code: used only until the sprite has loaded.
 function drawPonyVector(x, cx, cy, s, v, ph, gait, t) {
@@ -679,6 +702,7 @@ function drawTrack(t) {
   rr(x, 0, 14, w, 7, 3.5); x.fill(); rr(x, 0, 30, w, 7, 3.5); x.fill();
   for (let px = 26; px < w; px += 88) { rr(x, px, 8, 11, 44, 5); x.fill(); x.stroke(); }
   }
+  if (XMAS) { x.fillStyle = 'rgba(255,255,255,.55)'; for (let gx = 0; gx < w; gx += 34) { x.beginPath(); x.ellipse(gx + 12, L.top - 3, 16, 4, 0, 0, 6.3); x.fill(); } }
   // dirt lanes
   x.fillStyle = '#e2b07a'; x.fillRect(0, L.top, w, h - L.top);
   if (ART.track) { const th = L.LH, tw = ART.track.width * th / ART.track.height; for (let i = 0; i < VENUES.length; i++) for (let tx = 0; tx < w; tx += tw - 1) x.drawImage(ART.track, tx, L.top + i * L.LH, tw, th); } else {
@@ -697,6 +721,7 @@ function drawTrack(t) {
     x.fillStyle = '#fff'; rr(x, 8, L.top - 50 + 18, tw + 18, 24, 12); x.fill(); x.fillStyle = '#e0952b'; x.textBaseline = 'middle'; x.fillText(txt, 17, L.top - 20);
     if (rp && !L.mob && t - rp.start < rp.pre + rp.run) { x.font = '700 12px ' + FONT; const sw2 = x.measureText('SLOW-MO REPLAY').width + 16; x.fillStyle = '#f7a8c4'; rr(x, tw + 32, L.top - 32, sw2, 24, 12); x.fill(); x.fillStyle = '#fff'; x.fillText('SLOW-MO REPLAY', tw + 40, L.top - 20); } }
 
+  if (XMAS) snowfall(x, w, h, dt); // behind the name cards and the ponies, so nothing gets covered
   VENUES.forEach((v, i) => {
     const y = L.top + i * L.LH, cy = y + L.LH / 2 + 6 * L.s, r = rd ? rd.res[v.id] : null;
     let nose = L.x0, gait = 0, place = 0, status = null, scol = '#8a7563';
@@ -733,6 +758,14 @@ function drawTrack(t) {
   });
   if (rp && rp.flashAt && t - rp.flashAt < 260) { x.fillStyle = `rgba(255,255,255,${(0.6 * (1 - (t - rp.flashAt) / 260)).toFixed(3)})`; x.fillRect(0, 0, w, h); } // photo finish flash
   callFor(t, ms);
+}
+const FLAKES = Array.from({ length: 70 }, (_, i) => ({ x: ((i * 7919) % 997) / 997, y: ((i * 104729) % 991) / 991, r: 1 + (i % 3) * 0.8, v: 0.03 + (i % 5) * 0.012, p: i }));
+function snowfall(x, w, h, dt) {
+  x.fillStyle = 'rgba(255,255,255,.85)';
+  for (const f of FLAKES) {
+    if (!CALM) { f.y += f.v * dt / 1000; if (f.y > 1.02) { f.y = -0.02; f.x = Math.random(); } }
+    const fx = (f.x + 0.01 * Math.sin(f.y * 12 + f.p)) * w; x.beginPath(); x.arc(fx, f.y * h, f.r, 0, 6.3); x.fill();
+  }
 }
 function callFor(t, ms) {
   const rp = replay;
@@ -894,7 +927,7 @@ fetch('/api/health', { cache: 'no-store' }).then(r => r.ok ? r.json() : null).th
   dropVenues(v => { const sv = h.venues && h.venues[v.id]; return v.id !== 'dreamdex' && (!sv || sv.realOrders === false); });
   { const n = VENUES.length; $('#pLive').innerHTML = `<b>·/${n}</b> venues live`; }
   const p = $('#pReal'); p.textContent = 'real orders · measured from ' + h.region; p.classList.add('on');
-  $('#kick').textContent = (VS ? 'SomniaX vs ' + V[VS].name : 'Crypto perps') + ' · real orders on mainnet · measured from Tokyo';
+  $('#kick').textContent = (VS ? 'SomniaX vs ' + V[VS].name : XMAS ? 'Reindeer edition' : 'Crypto perps') + ' · real orders on mainnet · measured from Tokyo';
 }).catch(() => { dropVenues(v => v.serverOnly); initBurner(); });
 window.__race = { VENUES, V, go, burner, realTx, get round() { return round; } };
 </script>
